@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Cartographer's Study — an escape room</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0a0e16; overflow: hidden; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #e8dcc3; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+  canvas#room { width: 100%; height: 100%; display: block; cursor: pointer; }
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  #titlebar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 14px; }
+  #title { font-size: clamp(15px, 2.2vw, 24px); letter-spacing: .14em; text-transform: uppercase; color: #f3e5c3; text-shadow: 0 2px 8px #000; }
+  #title small { display: block; font-size: .5em; letter-spacing: .3em; color: #b9a77e; margin-top: 2px; }
+  #clockbox { text-align: right; font-size: clamp(13px, 1.8vw, 20px); color: #f3e5c3; text-shadow: 0 2px 8px #000; }
+  #clockbox small { display: block; font-size: .55em; letter-spacing: .25em; color: #b9a77e; }
+  #message { position: absolute; left: 50%; bottom: 12.5%; transform: translateX(-50%); max-width: 82%; text-align: center; font-size: clamp(13px, 1.9vw, 21px); font-style: italic; color: #ffeec4; text-shadow: 0 2px 10px #000, 0 0 22px rgba(0,0,0,.8); opacity: 0; transition: opacity .35s; }
+  #message.show { opacity: 1; }
+  #inventory { position: absolute; left: 50%; bottom: 1.6%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+  #inventory .label { font-size: clamp(10px, 1.3vw, 14px); letter-spacing: .3em; color: #b9a77e; text-transform: uppercase; margin-right: 2px; text-shadow: 0 1px 6px #000; }
+  .slot { width: clamp(38px, 5.2vw, 62px); height: clamp(38px, 5.2vw, 62px); border: 2px solid rgba(232,220,195,.45); border-radius: 8px; background: rgba(10,14,22,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+  .slot.filled { border-color: #d9b96a; background: rgba(40,32,14,.85); }
+  .slot .icon { font-size: clamp(17px, 2.6vw, 30px); line-height: 1; }
+  .slot .name { font-size: clamp(7px, .95vw, 11px); letter-spacing: .08em; color: #e8dcc3; margin-top: 2px; text-transform: uppercase; }
+  #hintbtn { position: absolute; right: 14px; bottom: 1.6%; pointer-events: auto; background: rgba(10,14,22,.78); color: #f3e5c3; border: 2px solid rgba(217,185,106,.7); border-radius: 8px; padding: 8px 14px; font-family: inherit; font-size: clamp(11px, 1.5vw, 16px); letter-spacing: .12em; cursor: pointer; }
+  #hintbtn:hover { background: rgba(60,48,20,.9); }
+  #objectives { position: absolute; left: 14px; bottom: 1.6%; font-size: clamp(10px, 1.35vw, 15px); color: #cbbd97; text-shadow: 0 1px 6px #000; line-height: 1.5; }
+  #objectives .done { color: #7fae7a; text-decoration: line-through; }
+  .modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(4,6,10,.62); pointer-events: auto; }
+  .modal.open { display: flex; }
+  .card { background: linear-gradient(160deg, #241c10, #171208); border: 3px solid #8a6f3c; border-radius: 12px; padding: 18px 20px; box-shadow: 0 18px 60px rgba(0,0,0,.85); text-align: center; max-width: 92%; }
+  .card h2 { font-size: clamp(16px, 2.4vw, 26px); letter-spacing: .12em; color: #f3e5c3; margin-bottom: 6px; text-transform: uppercase; }
+  .card p { font-size: clamp(12px, 1.7vw, 18px); color: #d8c9a3; font-style: italic; margin-bottom: 12px; }
+  .card canvas { display: block; margin: 0 auto 12px; border-radius: 6px; max-width: 100%; }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  button.act { background: #3a2c12; color: #ffeec4; border: 2px solid #d9b96a; border-radius: 8px; padding: 9px 16px; font-family: inherit; font-size: clamp(12px, 1.7vw, 18px); letter-spacing: .08em; cursor: pointer; }
+  button.act:hover { background: #57431c; }
+  button.act:disabled { opacity: .45; cursor: default; }
+  .dials { display: flex; gap: 18px; justify-content: center; margin: 8px 0 14px; }
+  .dial { text-align: center; }
+  .dial .wheel { width: clamp(58px, 8vw, 92px); height: clamp(58px, 8vw, 92px); border-radius: 50%; border: 4px solid #8a6f3c; background: radial-gradient(circle at 35% 30%, #4a3a1c, #1c1508); display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 4vw, 44px); color: #ffeec4; cursor: pointer; user-select: none; }
+  .dial .wheel:hover { border-color: #d9b96a; }
+  .dial .dot { width: 14px; height: 14px; border-radius: 50%; margin: 6px auto 2px; border: 1px solid #0008; }
+  .dial .cap { font-size: 11px; letter-spacing: .2em; color: #b9a77e; text-transform: uppercase; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(300px, 70vw); margin: 0 auto 12px; }
+  .keys button { background: #101623; color: #b8ffd9; border: 2px solid #2e6b4f; border-radius: 8px; padding: 12px 0; font-size: clamp(16px, 2.4vw, 24px); font-family: 'Courier New', monospace; cursor: pointer; }
+  .keys button:hover { background: #1a2b22; }
+  #keydisplay { font-family: 'Courier New', monospace; font-size: clamp(24px, 4vw, 40px); letter-spacing: .5em; color: #7dffb0; background: #06130c; border: 2px solid #2e6b4f; border-radius: 8px; padding: 8px 0 8px .5em; margin-bottom: 12px; min-height: 1.4em; }
+  #win .card { background: linear-gradient(160deg, #2c2412, #171208); }
+  #win h2 { font-size: clamp(22px, 3.6vw, 40px); color: #ffe9a8; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="room" width="1280" height="720"></canvas>
+  <div id="hud">
+    <div id="titlebar">
+      <div id="title">The Cartographer's Study<small>one room &middot; three locks &middot; one way out</small></div>
+      <div id="clockbox"><span id="timer">00:00</span><small>time in the study</small></div>
+    </div>
+    <div id="message"></div>
+    <div id="objectives"></div>
+    <div id="inventory"><span class="label">Found</span></div>
+    <button id="hintbtn" type="button">Hint</button>
+  </div>
+
+  <div class="modal" id="zoom">
+    <div class="card">
+      <h2 id="zoom-title"></h2>
+      <p id="zoom-text"></p>
+      <canvas id="zoom-canvas" width="760" height="440"></canvas>
+      <div class="row" id="zoom-actions"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="dialmodal">
+    <div class="card">
+      <h2>The Desk Drawer</h2>
+      <p>Three brass dials, each marked with a coloured dot. Click a dial to turn it.</p>
+      <div class="dials" id="dials"></div>
+      <div class="row">
+        <button class="act" id="dial-try" type="button">Try the drawer</button>
+        <button class="act" data-close="dialmodal" type="button">Step back</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="keypadmodal">
+    <div class="card">
+      <h2>The Door Keypad</h2>
+      <p>Four digits. The meridian read from the north.</p>
+      <div id="keydisplay">····</div>
+      <div class="keys" id="keys"></div>
+      <div class="row">
+        <button class="act" id="key-enter" type="button">Enter</button>
+        <button class="act" data-close="keypadmodal" type="button">Step back</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="win">
+    <div class="card">
+      <h2>You Escaped</h2>
+      <p id="win-text"></p>
+      <div class="row"><button class="act" id="again" type="button">Play again</button></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
